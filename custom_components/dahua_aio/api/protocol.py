@@ -322,6 +322,14 @@ class DahuaNetSdkProtocolClient:
             if not self.connected:
                 break
             try:
+                # DVR2 binary heartbeat (0xa1): older Imou firmwares (e.g. 2.680) drop
+                # the socket after 60 s unless they see one, whatever RPC traffic flows.
+                async with self._write_lock:
+                    if self._writer is not None:
+                        hb = bytearray(HEADER_LEN)
+                        hb[0] = 0xA1
+                        self._writer.write(bytes(hb))
+                        await self._writer.drain()
                 if use_keepalive:
                     resp = await self.rpc(
                         "global.keepAlive",
