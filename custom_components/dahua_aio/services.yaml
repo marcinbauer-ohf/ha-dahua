@@ -1,0 +1,48 @@
+probe:
+  fields:
+    onvif_entry_id:
+      example: "01KG7Y64Z74GMV6NASM0JHH81K"
+      selector:
+        config_entry:
+          integration: onvif
+    entry_id:
+      selector:
+        config_entry:
+          integration: dahua_aio
+    host:
+      selector:
+        text:
+    username:
+      selector:
+        text:
+    password:
+      selector:
+        text:
+          type: password
+    full:
+      default: true
+      selector:
+        boolean:
+rpc:
+  fields:
+    entry_id:
+      required: true
+      selector:
+        config_entry:
+          integration: dahua_aio
+    method:
+      required: true
+      example: "configManager.getConfig"
+      selector:
+        text:
+    params:
+      example: '{"name": "VideoInMode"}'
+      selector:
+        object:
+    object:
+      example: "ptz"
+      selector:
+        text:
+    instance_params:
+      selector:
+        object:

@@ -1,0 +1,31 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a Dahua / Imou camera",
+        "menu_options": {
+          "onvif": "Reuse an existing ONVIF camera's credentials",
+          "manual": "Enter address and credentials"
+        }
+      },
+      "onvif": {
+        "title": "Pick the ONVIF camera",
+        "data": { "onvif_entry": "Camera" }
+      },
+      "manual": {
+        "title": "Camera address",
+        "data": { "host": "Host", "username": "Username", "password": "Password" }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not reach the camera on port 37777 or HTTP RPC.",
+      "invalid_auth": "The camera refused the username or password.",
+      "unknown": "Unexpected error."
+    },
+    "abort": {
+      "already_configured": "This camera is already set up.",
+      "cannot_connect": "Could not reach the camera on port 37777 or HTTP RPC.",
+      "invalid_auth": "The camera refused the ONVIF credentials."
+    }
+  }
+}
