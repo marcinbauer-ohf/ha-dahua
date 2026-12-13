@@ -19,4 +19,6 @@ async def async_get_config_entry_diagnostics(hass: HomeAssistant, entry) -> dict
         "meta": meta,
         "data": coord.data,
         "last_event": coord.last_event,
+        "connect_count": coord.conn.connect_count,
+        "session_id": coord.conn.netsdk.protocol.session_id if coord.conn.netsdk else None,
     }

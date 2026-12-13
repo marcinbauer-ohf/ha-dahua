@@ -52,6 +52,7 @@ class DahuaConnection:
         self._objects: dict[str, int] = {}
         # Awaited after every (re)connect, e.g. to re-attach the event stream.
         self.on_connect: list[Callable[[], Any]] = []
+        self.connect_count = 0
 
     @property
     def connected(self) -> bool:
@@ -61,6 +62,8 @@ class DahuaConnection:
 
     async def connect(self) -> None:
         self._objects.clear()
+        self.connect_count += 1
+        _LOGGER.debug("Connecting to %s (#%s)", self.host, self.connect_count)
         if self.netsdk is not None:
             await self.netsdk.connect()
         elif self.http is not None:
