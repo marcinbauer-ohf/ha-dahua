@@ -17,7 +17,7 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     ents: list[SelectEntity] = [
         DahuaTableSelect(coord, f, *res) for f in SELECTS if (res := f.resolve(tables)) is not None
     ]
-    if coord.meta.has_presets:
+    if coord.meta.has_ptz:
         ents.append(DahuaPresetSelect(coord))
     async_add_entities(ents)
 
@@ -69,28 +69,25 @@ class DahuaPresetSelect(DahuaEntity, SelectEntity):
     def __init__(self, coord: DahuaCoordinator) -> None:
         super().__init__(coord, "ptz_preset")
 
-    def _presets(self) -> list[dict]:
-        return [p for p in (self.coordinator.data or {}).get("presets", []) if isinstance(p, dict)]
-
-    def _label(self, p: dict) -> str:
-        name = str(p.get("Name") or "").strip()
-        return f"{p.get('Index')}: {name}" if name else str(p.get("Index"))
+    def _label(self, index: int) -> str:
+        name = str(self.coordinator.presets.get(index, {}).get("name") or "").strip()
+        return f"{index}: {name}" if name else str(index)
 
     @property
     def options(self) -> list[str]:
-        return [self._label(p) for p in self._presets()] or ["none"]
+        return [self._label(i) for i in sorted(self.coordinator.presets)] or ["none"]
 
     @property
     def current_option(self) -> str | None:
-        st = (self.coordinator.data or {}).get("ptz") or {}
-        pid = st.get("PresetID")
-        for p in self._presets():
-            if p.get("Index") == pid:
-                return self._label(p)
-        return None
+        cur = self.coordinator.current_preset
+        return self._label(cur) if cur in self.coordinator.presets else None
+
+    @property
+    def extra_state_attributes(self) -> dict:
+        return {"presets": {str(k): v for k, v in self.coordinator.presets.items()}, "mode": self.coordinator.meta.preset_mode}
 
     async def async_select_option(self, option: str) -> None:
-        for p in self._presets():
-            if self._label(p) == option:
-                await self.coordinator.async_goto_preset(int(p["Index"]))
+        for index in self.coordinator.presets:
+            if self._label(index) == option:
+                await self.coordinator.async_goto_preset(index)
                 return

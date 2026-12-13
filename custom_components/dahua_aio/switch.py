@@ -20,6 +20,9 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     for f in SWITCHES:
         if (res := f.resolve(tables)) is not None:
             ents.append(DahuaTableSwitch(coord, f, *res))
+    keys = {e.feature.key for e in ents}
+    if "privacy_mode" not in keys and "Encode" in tables:
+        ents.append(DahuaVideoPrivacySwitch(coord))
     async_add_entities(ents)
 
 
@@ -53,6 +56,43 @@ class DahuaTableSwitch(DahuaEntity, SwitchEntity):
         if on:
             writes.extend(self.feature.on_extras)
         await self.coordinator.async_set_table_paths(self.table, writes)
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        await self._write(True)
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        await self._write(False)
+
+
+class DahuaVideoPrivacySwitch(DahuaEntity, SwitchEntity):
+    """Privacy for models without a lens mask: stop encoding video on every stream."""
+
+    _attr_icon = "mdi:eye-off"
+
+    def __init__(self, coord: DahuaCoordinator) -> None:
+        super().__init__(coord, "privacy_mode")
+
+    def _streams(self) -> list[tuple]:
+        enc = self.tables.get("Encode")
+        paths = []
+        for fmt in ("MainFormat", "ExtraFormat"):
+            try:
+                for i, s in enumerate(get_path(enc, (0, fmt))):
+                    if isinstance(s, dict) and "VideoEnable" in s:
+                        paths.append((0, fmt, i, "VideoEnable"))
+            except (KeyError, IndexError, TypeError):
+                pass
+        return paths
+
+    @property
+    def is_on(self) -> bool | None:
+        try:
+            return not bool(get_path(self.tables["Encode"], (0, "MainFormat", 0, "VideoEnable")))
+        except (KeyError, IndexError, TypeError):
+            return None
+
+    async def _write(self, privacy: bool) -> None:
+        await self.coordinator.async_set_table_paths("Encode", [(p, not privacy) for p in self._streams()])
 
     async def async_turn_on(self, **kwargs: Any) -> None:
         await self._write(True)

@@ -22,7 +22,7 @@ class DahuaEntity(CoordinatorEntity[DahuaCoordinator]):
         self._attr_translation_key = key
         self._attr_device_info = DeviceInfo(
             identifiers={(DOMAIN, uid)},
-            name=meta.name or entry.title,
+            name=entry.data.get("device_name") or entry.title,
             manufacturer=meta.vendor or "Dahua",
             model=meta.device_type or None,
             sw_version=meta.sw_version or None,

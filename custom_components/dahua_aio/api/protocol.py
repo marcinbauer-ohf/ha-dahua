@@ -310,17 +310,28 @@ class DahuaNetSdkProtocolClient:
         self._pending.clear()
 
     async def _keepalive_loop(self) -> None:
-        """Send periodic `global.keepAlive` heartbeats to keep the session alive."""
+        """Keep the session alive.
+
+        Imou/Lechange firmwares do not implement `global.keepAlive`
+        (InterfaceNotFound) and drop the session after ~60 s without a valid call, so
+        fall back to a cheap real method once keepAlive is refused.
+        """
+        use_keepalive = True
         while self.connected:
-            await asyncio.sleep(25.0)
+            await asyncio.sleep(20.0)
             if not self.connected:
                 break
             try:
-                await self.rpc(
-                    "global.keepAlive",
-                    {"timeout": 60, "active": False},
-                    reconnect=False,
-                )
+                if use_keepalive:
+                    resp = await self.rpc(
+                        "global.keepAlive",
+                        {"timeout": 60, "active": False},
+                        reconnect=False,
+                    )
+                    if resp.get("result"):
+                        continue
+                    use_keepalive = False
+                await self.rpc("magicBox.getDeviceType", None, reconnect=False)
             except Exception as err:
                 _LOGGER.debug("KeepAlive failed on %s: %s", self.host, err)
                 break

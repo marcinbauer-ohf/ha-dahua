@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_HOST
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
 from .api.exceptions import DahuaAuthError, DahuaH5AError, DahuaRpcError
@@ -93,7 +94,11 @@ class DeviceMeta:
     members: set[str] = field(default_factory=set)
     methods: dict[str, list[str]] = field(default_factory=dict)
     has_ptz: bool = False
-    has_presets: bool = False
+    has_ptz_status: bool = False
+    # "native": ptz.start Set/Goto/ClearPreset. "lensmask": positions read through the
+    # privacy lens mask (LeLensMask.LastPosition) and recalled with moveAbsolutely.
+    preset_mode: str = "native"
+    has_lens_mask: bool = False
     has_storage: bool = False
     has_speak: bool = False
     has_coaxial: bool = False
@@ -119,8 +124,18 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.active_events: dict[str, float] = {}
         self.last_event: dict[str, Any] | None = None
         self.event_listeners: list[Any] = []
+        self.current_preset: int | None = None
         self._events_attached = False
         self._unsub_events = conn.register_event_callback(self._on_event)
+        self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.presets")
+        self.presets: dict[int, dict[str, Any]] = {}
+        conn.on_connect.append(self._attach_events)
+
+    async def _attach_events(self) -> None:
+        if self.conn.netsdk is None:
+            return
+        await self.conn.netsdk.attach_events()
+        self._events_attached = True
 
     # ------------------------------------------------------------------ setup
     async def async_discover(self) -> None:
@@ -155,19 +170,14 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             for comp in ("ptz", "speak", "CoaxialControlIO", "storage", "eventManager"):
                 lst = await p(f"{comp}.listMethod", "method")
                 m.methods[comp] = [str(x) for x in lst] if isinstance(lst, list) else []
-            try:
-                obj = await c.instance("ptz")
-                st = await c.rpc("ptz.getStatus", None, object_id=obj)
-                m.has_ptz = bool(st.get("result")) or bool(m.methods.get("ptz"))
-            except DahuaH5AError:
-                m.has_ptz = bool(m.methods.get("ptz"))
-            if m.has_ptz:
-                try:
-                    obj = await c.instance("ptz")
-                    r = await c.rpc("ptz.getPresets", None, object_id=obj)
-                    m.has_presets = bool(r.get("result"))
-                except DahuaH5AError:
-                    m.has_presets = False
+            m.has_ptz = bool(m.methods.get("ptz"))
+            m.has_ptz_status = "ptz.getStatus" in m.methods.get("ptz", [])
+            m.has_lens_mask = "LeLensMask" in m.members
+            m.preset_mode = (
+                "lensmask"
+                if m.has_lens_mask and not m.has_ptz_status
+                else "native"
+            )
             try:
                 r = await c.rpc("storage.getDeviceAllInfo")
                 m.has_storage = bool(r.get("result"))
@@ -183,6 +193,8 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 pass
         if isinstance(general, dict):
             m.name = str(general.get("MachineName", ""))
+        stored = await self._store.async_load() or {}
+        self.presets = {int(k): v for k, v in stored.items()}
         _LOGGER.debug("Discovered %s: %s", self.conn.host, m)
 
     # ------------------------------------------------------------------ polling
@@ -190,8 +202,7 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self._events_attached or self.conn.netsdk is None:
             return
         try:
-            await self.conn.netsdk.attach_events()
-            self._events_attached = True
+            await self._attach_events()
         except DahuaH5AError as err:
             _LOGGER.debug("Event attach failed on %s: %s", self.conn.host, err)
 
@@ -224,14 +235,11 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 data["tables"][name] = (r.get("params") or {}).get("table")
             else:
                 data["errors"][name] = r.get("error")
-        if self.meta.has_ptz:
+        if self.meta.has_ptz_status:
             try:
                 obj = await c.instance("ptz")
                 r = await c.rpc("ptz.getStatus", None, object_id=obj)
                 data["ptz"] = (r.get("params") or {}).get("status") or {}
-                if self.meta.has_presets:
-                    r = await c.rpc("ptz.getPresets", None, object_id=obj)
-                    data["presets"] = (r.get("params") or {}).get("presets") or []
             except DahuaRpcError as err:
                 data["errors"]["ptz"] = str(err)
         if self.meta.has_storage:
@@ -241,7 +249,7 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     # ------------------------------------------------------------------ writes
     async def async_set_table_paths(
-        self, table: str, writes: list[tuple[tuple[Any, ...], Any]]
+        self, table: str, writes: list[tuple[tuple[Any, ...], Any]], refresh: bool = True
     ) -> None:
         """Read-modify-write a config table."""
         async with self.conn.lock:
@@ -258,7 +266,8 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if self.data:
             self.data["tables"][table] = current
             self.async_update_listeners()
-        await self.async_request_refresh()
+        if refresh:
+            await self.async_request_refresh()
 
     async def async_call(self, method: str, params: Any = None, component: str | None = None) -> dict[str, Any]:
         async with self.conn.lock:
@@ -269,6 +278,7 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return resp
 
     async def async_ptz_move(self, direction: str, speed: int = 4, duration: float = 0.5) -> None:
+        self.current_preset = None
         code = PTZ_CODES[direction]
         spd = max(1, min(8, int(speed)))
         async with self.conn.lock:
@@ -289,47 +299,74 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             )
         await self.async_request_refresh()
 
-    async def async_goto_preset(self, index: int) -> None:
+    async def _ptz_start(self, code: str, index: int) -> None:
         async with self.conn.lock:
             obj = await self.conn.instance("ptz")
-            r = await self.conn.rpc("ptz.gotoPreset", {"index": int(index)}, object_id=obj)
-            if not r.get("result"):
-                r = await self.conn.rpc(
-                    "ptz.start",
-                    {"code": "GotoPreset", "arg1": 0, "arg2": int(index), "arg3": 0},
-                    object_id=obj,
-                )
-            if not r.get("result"):
-                raise HomeAssistantError(f"Goto preset refused: {r.get('error')}")
-        await self.async_request_refresh()
+            r = await self.conn.rpc(
+                "ptz.start",
+                {"code": code, "arg1": 0, "arg2": int(index), "arg3": 0},
+                object_id=obj,
+            )
+        if not r.get("result"):
+            raise HomeAssistantError(f"{code} refused: {r.get('error')}")
+
+    async def async_read_position(self) -> list[float]:
+        """Current pan/tilt/zoom in moveAbsolutely units, via the privacy lens mask.
+
+        Turning the mask on makes the camera store where it was pointing in
+        LeLensMask.LastPosition; turning it off brings it straight back there.
+        """
+        tbl = (self.data or {}).get("tables", {}).get("LeLensMask")
+        was_on = bool(tbl and tbl[0].get("Enable"))
+        if was_on:
+            return list(tbl[0].get("LastPosition") or [0, 0, 0])
+        await self.async_set_table_paths("LeLensMask", [((0, "Enable"), True)], refresh=False)
+        await asyncio.sleep(1.5)
+        async with self.conn.lock:
+            r = await self.conn.rpc("configManager.getConfig", {"name": "LeLensMask"}, raise_on_error=True)
+        pos = list(((r.get("params") or {}).get("table") or [{}])[0].get("LastPosition") or [0, 0, 0])
+        await self.async_set_table_paths("LeLensMask", [((0, "Enable"), False)])
+        return pos
+
+    async def async_move_absolute(self, position: list[float]) -> None:
+        async with self.conn.lock:
+            obj = await self.conn.instance("ptz")
+            r = await self.conn.rpc(
+                "ptz.moveAbsolutely",
+                {"position": [float(x) for x in position], "speed": [1, 1, 1]},
+                object_id=obj,
+            )
+        if not r.get("result"):
+            raise HomeAssistantError(f"moveAbsolutely refused: {r.get('error')}")
+
+    async def async_goto_preset(self, index: int) -> None:
+        if self.meta.preset_mode == "lensmask":
+            preset = self.presets.get(int(index))
+            if not preset or "position" not in preset:
+                raise HomeAssistantError(f"Preset {index} is not saved")
+            await self.async_move_absolute(preset["position"])
+        else:
+            await self._ptz_start("GotoPreset", index)
+        self.current_preset = int(index)
+        self.async_update_listeners()
 
     async def async_set_preset(self, index: int, name: str) -> None:
-        async with self.conn.lock:
-            obj = await self.conn.instance("ptz")
-            r = await self.conn.rpc("ptz.setPreset", {"index": int(index), "name": name}, object_id=obj)
-            if not r.get("result"):
-                r = await self.conn.rpc(
-                    "ptz.start",
-                    {"code": "SetPreset", "arg1": 0, "arg2": int(index), "arg3": 0},
-                    object_id=obj,
-                )
-            if not r.get("result"):
-                raise HomeAssistantError(f"Set preset refused: {r.get('error')}")
-        await self.async_request_refresh()
+        entry: dict[str, Any] = {"name": name}
+        if self.meta.preset_mode == "lensmask":
+            entry["position"] = await self.async_read_position()
+        else:
+            await self._ptz_start("SetPreset", index)
+        self.presets[int(index)] = entry
+        await self._store.async_save({str(k): v for k, v in self.presets.items()})
+        self.current_preset = int(index)
+        self.async_update_listeners()
 
     async def async_remove_preset(self, index: int) -> None:
-        async with self.conn.lock:
-            obj = await self.conn.instance("ptz")
-            r = await self.conn.rpc("ptz.removePreset", {"index": int(index)}, object_id=obj)
-            if not r.get("result"):
-                r = await self.conn.rpc(
-                    "ptz.start",
-                    {"code": "ClearPreset", "arg1": 0, "arg2": int(index), "arg3": 0},
-                    object_id=obj,
-                )
-            if not r.get("result"):
-                raise HomeAssistantError(f"Remove preset refused: {r.get('error')}")
-        await self.async_request_refresh()
+        if self.meta.preset_mode == "native":
+            await self._ptz_start("ClearPreset", index)
+        self.presets.pop(int(index), None)
+        await self._store.async_save({str(k): v for k, v in self.presets.items()})
+        self.async_update_listeners()
 
     # ------------------------------------------------------------------ events
     @callback
@@ -380,3 +417,20 @@ PTZ_CODES: dict[str, str] = {
     "zoom_in": "ZoomTele",
     "zoom_out": "ZoomWide",
 }
+
+
+def ptz_position(status: dict[str, Any] | None) -> tuple[float, float, float] | None:
+    """Pan/tilt in degrees (and zoom) from ptz.getStatus, which reports either a list or
+    a "pan*10,tilt*10,zoom" string depending on firmware."""
+    if not status:
+        return None
+    pos = status.get("Position", status.get("Postion"))
+    try:
+        if isinstance(pos, str):
+            p, t, z = (float(x) for x in pos.split(","))
+            return p / 10, t / 10, z
+        if isinstance(pos, list) and len(pos) >= 2:
+            return float(pos[0]), float(pos[1]), float(pos[2]) if len(pos) > 2 else 0.0
+    except (TypeError, ValueError):
+        return None
+    return None

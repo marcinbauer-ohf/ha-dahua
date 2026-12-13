@@ -50,6 +50,8 @@ class DahuaConnection:
             )
         self.lock = asyncio.Lock()
         self._objects: dict[str, int] = {}
+        # Awaited after every (re)connect, e.g. to re-attach the event stream.
+        self.on_connect: list[Callable[[], Any]] = []
 
     @property
     def connected(self) -> bool:
@@ -63,6 +65,11 @@ class DahuaConnection:
             await self.netsdk.connect()
         elif self.http is not None:
             await self.http.connect()
+        for hook in list(self.on_connect):
+            try:
+                await hook()
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("on_connect hook failed for %s: %s", self.host, err)
 
     async def close(self) -> None:
         self._objects.clear()

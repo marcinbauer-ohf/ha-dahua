@@ -56,6 +56,7 @@ class DahuaAioConfigFlow(ConfigFlow, domain=DOMAIN):
                         CONF_USERNAME: src.data[CONF_USERNAME],
                         CONF_PASSWORD: src.data[CONF_PASSWORD],
                         CONF_ONVIF_ENTRY: src.entry_id,
+                        "device_name": src.data.get("name") or src.title.split(" - ")[0],
                     },
                     "onvif",
                 )

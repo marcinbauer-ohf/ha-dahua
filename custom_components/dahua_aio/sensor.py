@@ -16,7 +16,7 @@ from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfInformation
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
-from .coordinator import DahuaCoordinator
+from .coordinator import DahuaCoordinator, ptz_position
 from .entity import DahuaEntity
 
 
@@ -54,17 +54,17 @@ SENSORS: tuple[DahuaSensorDescription, ...] = (
                            if _disk(d).get("TotalBytes") else None),
     DahuaSensorDescription(key="ptz_pan", needs="ptz", icon="mdi:pan-horizontal", entity_category=EntityCategory.DIAGNOSTIC,
                            state_class=SensorStateClass.MEASUREMENT,
-                           value_fn=lambda d: ((d.get("ptz") or {}).get("Postion") or (d.get("ptz") or {}).get("Position") or [None])[0]),
+                           native_unit_of_measurement="°", value_fn=lambda d: (ptz_position(d.get("ptz")) or (None,))[0]),
     DahuaSensorDescription(key="ptz_tilt", needs="ptz", icon="mdi:pan-vertical", entity_category=EntityCategory.DIAGNOSTIC,
                            state_class=SensorStateClass.MEASUREMENT,
-                           value_fn=lambda d: ((d.get("ptz") or {}).get("Postion") or (d.get("ptz") or {}).get("Position") or [None, None])[1]),
+                           native_unit_of_measurement="°", value_fn=lambda d: (ptz_position(d.get("ptz")) or (None, None))[1]),
 )
 
 
 async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddEntitiesCallback) -> None:
     coord: DahuaCoordinator = entry.runtime_data
     m = coord.meta
-    have = {"storage": m.has_storage, "ptz": m.has_ptz}
+    have = {"storage": m.has_storage, "ptz": m.has_ptz_status}
     ents: list[SensorEntity] = [DahuaSensor(coord, d) for d in SENSORS if have.get(d.needs)]
     ents.append(DahuaLastEventSensor(coord))
     async_add_entities(ents)
