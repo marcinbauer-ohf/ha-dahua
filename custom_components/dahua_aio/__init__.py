@@ -45,6 +45,7 @@ PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
     Platform.BUTTON,
     Platform.EVENT,
+    Platform.TEXT,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -169,6 +170,7 @@ _RELOAD_ORDER = (
     "binary_sensor",
     "button",
     "event",
+    "text",
     "diagnostics",
     "config_flow",
 )

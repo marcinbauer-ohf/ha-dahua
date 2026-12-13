@@ -125,6 +125,7 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.last_event: dict[str, Any] | None = None
         self.event_listeners: list[Any] = []
         self.current_preset: int | None = None
+        self.preset_name_draft: str = ""
         self._events_attached = False
         self._unsub_events = conn.register_event_callback(self._on_event)
         self._store: Store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}.presets")
@@ -360,6 +361,27 @@ class DahuaCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         await self._store.async_save({str(k): v for k, v in self.presets.items()})
         self.current_preset = int(index)
         self.async_update_listeners()
+
+    def preset_index_by_name(self, name: str) -> int | None:
+        wanted = name.strip().casefold()
+        for index, data in self.presets.items():
+            if str(data.get("name") or "").strip().casefold() == wanted:
+                return index
+        return None
+
+    async def async_save_named_preset(self, name: str) -> int:
+        """Save the current position under ``name``; reuse its slot if it exists."""
+        name = name.strip()
+        if not name:
+            raise HomeAssistantError("Type a preset name first")
+        index = self.preset_index_by_name(name)
+        if index is None:
+            free = [i for i in range(1, 26) if i not in self.presets]
+            if not free:
+                raise HomeAssistantError("All 25 preset slots are used")
+            index = free[0]
+        await self.async_set_preset(index, name)
+        return index
 
     async def async_remove_preset(self, index: int) -> None:
         if self.meta.preset_mode == "native":

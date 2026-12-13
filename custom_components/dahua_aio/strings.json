@@ -176,6 +176,12 @@
       },
       "siren": {
         "name": "Sound siren"
+      },
+      "preset_save": {
+        "name": "Save preset"
+      },
+      "preset_delete": {
+        "name": "Delete preset"
       }
     },
     "event": {
@@ -186,6 +192,11 @@
             "state": {}
           }
         }
+      }
+    },
+    "text": {
+      "preset_name": {
+        "name": "Preset name"
       }
     }
   },
