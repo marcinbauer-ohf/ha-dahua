@@ -17,6 +17,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.typing import ConfigType
 
 from .connection import DahuaConnection
+from .coordinator import DahuaCoordinator
 from .const import (
     CONF_HTTP_PORT,
     CONF_RTSP_PORT,
@@ -33,11 +34,20 @@ from .probe import async_probe
 
 _LOGGER = logging.getLogger(__name__)
 
-PLATFORMS: list[Platform] = [Platform.CAMERA]
+PLATFORMS: list[Platform] = [
+    Platform.CAMERA,
+    Platform.SWITCH,
+    Platform.SELECT,
+    Platform.NUMBER,
+    Platform.SENSOR,
+    Platform.BINARY_SENSOR,
+    Platform.BUTTON,
+    Platform.EVENT,
+]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
-type DahuaConfigEntry = ConfigEntry[DahuaConnection]
+type DahuaConfigEntry = ConfigEntry[DahuaCoordinator]
 
 
 def credentials_from_onvif(hass: HomeAssistant, entry_id: str) -> dict[str, Any]:
@@ -102,7 +112,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         entry = hass.config_entries.async_get_entry(call.data["entry_id"])
         if entry is None or entry.domain != DOMAIN or not hasattr(entry, "runtime_data"):
             raise ServiceValidationError("Unknown or not loaded dahua_aio entry")
-        conn: DahuaConnection = entry.runtime_data
+        conn: DahuaConnection = entry.runtime_data.conn
         obj = call.data.get("object")
         try:
             async with conn.lock:
@@ -154,7 +164,14 @@ async def async_setup_entry(hass: HomeAssistant, entry: DahuaConfigEntry) -> boo
     except Exception as err:
         await conn.close()
         raise ConfigEntryNotReady(f"Cannot connect to {data[CONF_HOST]}: {err}") from err
-    entry.runtime_data = conn
+    coordinator = DahuaCoordinator(hass, entry, conn)
+    try:
+        await coordinator.async_discover()
+    except Exception as err:
+        await conn.close()
+        raise ConfigEntryNotReady(f"Discovery failed on {data[CONF_HOST]}: {err}") from err
+    await coordinator.async_config_entry_first_refresh()
+    entry.runtime_data = coordinator
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True
 
@@ -163,5 +180,5 @@ async def async_unload_entry(hass: HomeAssistant, entry: DahuaConfigEntry) -> bo
     """Unload."""
     ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     if ok:
-        await entry.runtime_data.close()
+        await entry.runtime_data.async_shutdown()
     return ok

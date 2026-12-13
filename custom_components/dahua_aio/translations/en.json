@@ -10,11 +10,17 @@
       },
       "onvif": {
         "title": "Pick the ONVIF camera",
-        "data": { "onvif_entry": "Camera" }
+        "data": {
+          "onvif_entry": "Camera"
+        }
       },
       "manual": {
         "title": "Camera address",
-        "data": { "host": "Host", "username": "Username", "password": "Password" }
+        "data": {
+          "host": "Host",
+          "username": "Username",
+          "password": "Password"
+        }
       }
     },
     "error": {
@@ -26,6 +32,271 @@
       "already_configured": "This camera is already set up.",
       "cannot_connect": "Could not reach the camera on port 37777 or HTTP RPC.",
       "invalid_auth": "The camera refused the ONVIF credentials."
+    }
+  },
+  "entity": {
+    "camera": {
+      "main_stream": {
+        "name": "Main stream"
+      },
+      "sub_stream": {
+        "name": "Sub stream"
+      }
+    },
+    "switch": {
+      "privacy_mode": {
+        "name": "Privacy mode"
+      },
+      "motion_detection": {
+        "name": "Motion detection"
+      },
+      "smart_motion_detection": {
+        "name": "Smart motion detection"
+      },
+      "human_detection": {
+        "name": "Human detection"
+      },
+      "animal_detection": {
+        "name": "Animal detection"
+      },
+      "smart_tracking": {
+        "name": "Smart tracking"
+      },
+      "sound_detection": {
+        "name": "Sound detection"
+      },
+      "tamper_detection": {
+        "name": "Tamper detection"
+      },
+      "status_led": {
+        "name": "Status LED"
+      },
+      "mirror": {
+        "name": "Mirror image"
+      },
+      "flip": {
+        "name": "Flip image"
+      },
+      "audio_denoise": {
+        "name": "Microphone noise reduction"
+      },
+      "stream_audio": {
+        "name": "Audio in stream"
+      }
+    },
+    "number": {
+      "microphone_volume": {
+        "name": "Microphone volume"
+      },
+      "speaker_volume": {
+        "name": "Speaker volume"
+      },
+      "motion_sensitivity": {
+        "name": "Motion sensitivity"
+      },
+      "sound_sensitivity": {
+        "name": "Sound sensitivity"
+      },
+      "siren_duration": {
+        "name": "Siren duration"
+      },
+      "siren_volume": {
+        "name": "Siren volume"
+      }
+    },
+    "select": {
+      "infrared_mode": {
+        "name": "Infrared light"
+      },
+      "day_night_mode": {
+        "name": "Day/night mode"
+      },
+      "smart_motion_sensitivity": {
+        "name": "Smart motion sensitivity"
+      },
+      "ptz_preset": {
+        "name": "PTZ preset"
+      }
+    },
+    "sensor": {
+      "storage_state": {
+        "name": "SD card"
+      },
+      "storage_total": {
+        "name": "SD card size"
+      },
+      "storage_used": {
+        "name": "SD card used"
+      },
+      "ptz_pan": {
+        "name": "Pan position"
+      },
+      "ptz_tilt": {
+        "name": "Tilt position"
+      },
+      "last_event": {
+        "name": "Last event"
+      }
+    },
+    "binary_sensor": {
+      "motion": {
+        "name": "Motion"
+      },
+      "human": {
+        "name": "Person"
+      },
+      "animal": {
+        "name": "Animal"
+      },
+      "sound": {
+        "name": "Sound"
+      },
+      "tamper": {
+        "name": "Tamper"
+      }
+    },
+    "button": {
+      "ptz_up": {
+        "name": "Pan up"
+      },
+      "ptz_down": {
+        "name": "Pan down"
+      },
+      "ptz_left": {
+        "name": "Pan left"
+      },
+      "ptz_right": {
+        "name": "Pan right"
+      },
+      "ptz_calibrate": {
+        "name": "Calibrate PTZ"
+      },
+      "reboot": {
+        "name": "Reboot"
+      },
+      "siren": {
+        "name": "Sound siren"
+      }
+    },
+    "event": {
+      "alarm": {
+        "name": "Alarm",
+        "state_attributes": {
+          "event_type": {
+            "state": {}
+          }
+        }
+      }
+    }
+  },
+  "services": {
+    "probe": {
+      "name": "Probe device",
+      "description": "Report which ports, transports, RPC methods and config tables a Dahua/Imou device supports.",
+      "fields": {
+        "onvif_entry_id": {
+          "name": "ONVIF entry",
+          "description": "Reuse credentials of this ONVIF camera."
+        },
+        "entry_id": {
+          "name": "Dahua entry",
+          "description": "Reuse credentials of this camera."
+        },
+        "host": {
+          "name": "Host",
+          "description": "Address."
+        },
+        "username": {
+          "name": "Username",
+          "description": "Username."
+        },
+        "password": {
+          "name": "Password",
+          "description": "Password."
+        },
+        "full": {
+          "name": "Full",
+          "description": "Also list RPC methods and config tables."
+        }
+      }
+    },
+    "rpc": {
+      "name": "Send RPC",
+      "description": "Send a raw Dahua RPC call and return the answer.",
+      "fields": {
+        "entry_id": {
+          "name": "Camera",
+          "description": "The camera."
+        },
+        "method": {
+          "name": "Method",
+          "description": "For example configManager.getConfig."
+        },
+        "params": {
+          "name": "Params",
+          "description": "JSON params."
+        },
+        "object": {
+          "name": "Object",
+          "description": "Component to instance (ptz, speak) or an object id."
+        },
+        "instance_params": {
+          "name": "Instance params",
+          "description": "Params for factory.instance."
+        }
+      }
+    },
+    "ptz_move": {
+      "name": "Move PTZ",
+      "description": "Pan, tilt or zoom for a moment.",
+      "fields": {
+        "direction": {
+          "name": "Direction",
+          "description": "Direction."
+        },
+        "speed": {
+          "name": "Speed",
+          "description": "1 to 8."
+        },
+        "duration": {
+          "name": "Duration",
+          "description": "Seconds to move."
+        }
+      }
+    },
+    "ptz_goto_preset": {
+      "name": "Go to preset",
+      "description": "Move to a stored preset.",
+      "fields": {
+        "preset": {
+          "name": "Preset",
+          "description": "Preset number."
+        }
+      }
+    },
+    "ptz_set_preset": {
+      "name": "Save preset",
+      "description": "Store the current position as a preset.",
+      "fields": {
+        "preset": {
+          "name": "Preset",
+          "description": "Preset number."
+        },
+        "name": {
+          "name": "Name",
+          "description": "Preset name."
+        }
+      }
+    },
+    "ptz_remove_preset": {
+      "name": "Remove preset",
+      "description": "Delete a preset.",
+      "fields": {
+        "preset": {
+          "name": "Preset",
+          "description": "Preset number."
+        }
+      }
     }
   }
 }

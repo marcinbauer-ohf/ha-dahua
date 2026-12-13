@@ -46,3 +46,55 @@ rpc:
     instance_params:
       selector:
         object:
+ptz_move:
+  target:
+    entity:
+      integration: dahua_aio
+      domain: camera
+  fields:
+    direction:
+      required: true
+      selector:
+        select:
+          options: [up, down, left, right, left_up, right_up, left_down, right_down, zoom_in, zoom_out]
+    speed:
+      default: 4
+      selector:
+        number: {min: 1, max: 8}
+    duration:
+      default: 0.5
+      selector:
+        number: {min: 0.05, max: 10, step: 0.05, mode: box}
+ptz_goto_preset:
+  target:
+    entity:
+      integration: dahua_aio
+      domain: camera
+  fields:
+    preset:
+      required: true
+      selector:
+        number: {min: 1, max: 255, mode: box}
+ptz_set_preset:
+  target:
+    entity:
+      integration: dahua_aio
+      domain: camera
+  fields:
+    preset:
+      required: true
+      selector:
+        number: {min: 1, max: 255, mode: box}
+    name:
+      selector:
+        text:
+ptz_remove_preset:
+  target:
+    entity:
+      integration: dahua_aio
+      domain: camera
+  fields:
+    preset:
+      required: true
+      selector:
+        number: {min: 1, max: 255, mode: box}
