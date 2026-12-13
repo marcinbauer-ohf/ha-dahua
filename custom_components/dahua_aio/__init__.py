@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import importlib
 import json
 import logging
+import sys
 from typing import Any
 
 import voluptuous as vol
@@ -82,7 +84,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             creds = data
         if not creds.get(CONF_HOST):
             raise ServiceValidationError("Give onvif_entry_id, entry_id, or host/username/password")
-        report = await async_probe(
+        report = await sys.modules[f"{__name__}.probe"].async_probe(
             async_get_clientsession(hass),
             creds[CONF_HOST],
             creds.get(CONF_USERNAME, "admin"),
@@ -146,8 +148,47 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     return True
 
 
+_RELOAD_ORDER = (
+    "api.exceptions",
+    "api.models",
+    "api.protocol",
+    "api.client",
+    "api.detection",
+    "api.http_rpc",
+    "const",
+    "connection",
+    "coordinator",
+    "features",
+    "entity",
+    "probe",
+    "camera",
+    "switch",
+    "select",
+    "number",
+    "sensor",
+    "binary_sensor",
+    "button",
+    "event",
+    "diagnostics",
+)
+
+
+def _reload_code() -> None:
+    """Re-import submodules so a Marketplace update applies on entry reload, without a restart."""
+    for name in _RELOAD_ORDER:
+        mod = sys.modules.get(f"{__name__}.{name}")
+        if mod is not None:
+            importlib.reload(mod)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: DahuaConfigEntry) -> bool:
     """Set up one camera."""
+    flag = hass.data.setdefault(DOMAIN, {})
+    if flag.get("loaded_once"):
+        await hass.async_add_executor_job(_reload_code)
+    flag["loaded_once"] = True
+    DahuaConnection = sys.modules[f"{__name__}.connection"].DahuaConnection  # noqa: N806
+    DahuaCoordinator = sys.modules[f"{__name__}.coordinator"].DahuaCoordinator  # noqa: N806
     data = entry.data
     conn = DahuaConnection(
         hass,
