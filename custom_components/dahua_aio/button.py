@@ -23,7 +23,10 @@ async def async_setup_entry(hass: HomeAssistant, entry, async_add_entities: AddE
     ents: list[ButtonEntity] = [DahuaRebootButton(coord)]
     if coord.meta.has_ptz:
         ents += [DahuaPtzButton(coord, d, icon) for d, icon in PTZ_BUTTONS]
-        ents.append(DahuaCalibrateButton(coord))
+        # Only firmwares that list ptz.restartPtz can self-calibrate; Imou
+        # models accept any ptz.start code but none of them calibrate.
+        if "ptz.restartPtz" in coord.meta.methods.get("ptz", []):
+            ents.append(DahuaCalibrateButton(coord))
     if coord.meta.has_coaxial or coord.meta.has_speak:
         ents.append(DahuaSirenButton(coord))
     async_add_entities(ents)
