@@ -170,6 +170,7 @@ _RELOAD_ORDER = (
     "button",
     "event",
     "diagnostics",
+    "config_flow",
 )
 
 

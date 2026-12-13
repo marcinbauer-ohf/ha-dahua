@@ -117,8 +117,20 @@ class DahuaAioConfigFlow(ConfigFlow, domain=DOMAIN):
                     await conn.close()
                 except Exception:  # noqa: BLE001
                     pass
-            await self.async_set_unique_id(str(sn or data[CONF_HOST]))
-            self._abort_if_unique_id_configured(updates={CONF_HOST: data[CONF_HOST]})
+            _LOGGER.warning(
+                "dahua_aio setup: %s answered serial=%r type=%r via %s",
+                data[CONF_HOST], sn, dtype, transport,
+            )
+            uid = str(sn or data[CONF_HOST])
+            clash = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, uid)
+            if clash is not None and clash.data.get(CONF_HOST) != data[CONF_HOST]:
+                # ponytail: serial already used by another host; fall back to
+                # the ONVIF entry's unique id (its MAC) or the host so we never
+                # repoint an existing camera at another device.
+                src = self.hass.config_entries.async_get_entry(data.get(CONF_ONVIF_ENTRY) or "")
+                uid = f"{uid}_{(src and src.unique_id) or data[CONF_HOST]}"
+            await self.async_set_unique_id(uid)
+            self._abort_if_unique_id_configured()
             return self.async_create_entry(
                 title=f"{dtype or 'Dahua'} ({data[CONF_HOST]})",
                 data={
